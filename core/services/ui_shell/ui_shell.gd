@@ -122,7 +122,9 @@ func _update_ui_navigation_focus(event: InputEvent) -> void:
 	_compact_modal_stack();
 	var root: Node = _modal_stack.back() if not _modal_stack.is_empty() else SceneRouter.current_scene_root;
 	if not is_instance_valid(root):
-		return;
+		root = get_tree().current_scene;
+		if not is_instance_valid(root) or not root.has_method("focus_default_control"):
+			return;
 	var focused_control: Control = UiFocus.capture(get_viewport());
 	if focused_control != null and (_modal_stack.is_empty() or focused_control == root or root.is_ancestor_of(focused_control)):
 		return;
