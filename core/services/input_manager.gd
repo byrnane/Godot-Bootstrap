@@ -231,6 +231,29 @@ func get_action_binding_text(action_name: StringName, binding_slot: int = 0) -> 
 	return _get_event_display_text(events[binding_slot]);
 
 
+func get_action_hint(action_name: StringName) -> String:
+	if not InputMap.has_action(action_name):
+		return tr("UI_INPUT_UNBOUND");
+	if last_device != &"gamepad":
+		return get_action_binding_text(action_name);
+	for event: InputEvent in InputMap.action_get_events(action_name):
+		if event is InputEventJoypadButton:
+			var names: Dictionary = {
+				JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+				JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+				JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+				JOY_BUTTON_START: "Menu",
+			};
+			return names.get(event.button_index, event.as_text());
+		if event is InputEventJoypadMotion:
+			match event.axis:
+				JOY_AXIS_TRIGGER_LEFT: return "LT";
+				JOY_AXIS_TRIGGER_RIGHT: return "RT";
+				JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y: return "LS";
+				JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y: return "RS";
+	return tr("UI_INPUT_UNBOUND");
+
+
 func is_rebinding() -> bool:
 	return _pending_rebind_action != StringName();
 

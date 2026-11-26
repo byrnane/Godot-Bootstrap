@@ -2,7 +2,7 @@ extends Resource;
 class_name UserSettings;
 
 
-const CURRENT_VERSION: int = 4;
+const CURRENT_VERSION: int = 5;
 const DEFAULT_LANGUAGE: String = "en";
 const DEFAULT_MASTER_VOLUME: float = 0.15;
 const DEFAULT_MUSIC_VOLUME: float = 1.0;
@@ -24,6 +24,14 @@ const DEFAULT_AUTOSAVE_CAPTURE_THUMBNAIL: bool = false;
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = DEFAULT_SFX_VOLUME;
 @export var fullscreen: bool = default_fullscreen();
 @export var vsync_enabled: bool = true;
+@export var display_monitor: int = -1;
+@export var window_resolution: Vector2i = Vector2i.ZERO;
+@export var subtitles_enabled: bool = true;
+@export_range(18, 42, 1) var subtitle_size: int = 26;
+@export var subtitle_bold: bool = false;
+@export_range(0.0, 1.0, 0.01) var subtitle_background: float = 0.6;
+@export_range(0.1, 3.0, 0.05) var mouse_sensitivity: float = 1.0;
+@export_range(0.1, 3.0, 0.05) var gamepad_sensitivity: float = 1.0;
 @export var autosave_enabled: bool = DEFAULT_AUTOSAVE_ENABLED;
 @export_range(15, 3600, 5) var autosave_interval_seconds: int = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 @export var autosave_on_exit: bool = DEFAULT_AUTOSAVE_ON_EXIT;
@@ -45,6 +53,14 @@ func reset_to_defaults() -> void:
 	sfx_volume = DEFAULT_SFX_VOLUME;
 	fullscreen = default_fullscreen();
 	vsync_enabled = true;
+	display_monitor = -1;
+	window_resolution = Vector2i.ZERO;
+	subtitles_enabled = true;
+	subtitle_size = 26;
+	subtitle_bold = false;
+	subtitle_background = 0.6;
+	mouse_sensitivity = 1.0;
+	gamepad_sensitivity = 1.0;
 	autosave_enabled = DEFAULT_AUTOSAVE_ENABLED;
 	autosave_interval_seconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 	autosave_on_exit = DEFAULT_AUTOSAVE_ON_EXIT;

@@ -39,6 +39,17 @@ static func run(host: Node) -> Array[String]:
 			_check_bounds(settings.get_node("%ResetButton"), failures);
 			for tab: Control in settings.settings_tabs.tabs_container.get_children():
 				_check_bounds(tab, failures);
+		settings.settings_tabs.set_current_tab(0);
+		settings._subtitle_size.value = 42.0;
+		settings._subtitle_bold.button_pressed = true;
+		await _settle(host);
+		var preview: UiSubtitle = settings._subtitle_preview;
+		var line: Label = preview.get_node("Margin/Line");
+		if not preview.is_visible_in_tree() or line.get_line_count() < 2 or line.get_theme_font_size("font_size") < 18:
+			failures.append("compact: large localized subtitles did not wrap at a readable size");
+		if preview.size.x > 640.0:
+			failures.append("compact: subtitle preview exceeds the viewport width");
+		settings.settings_tabs.set_current_tab(2);
 		var last_action: Variant = settings._binding_buttons.keys().back();
 		var binding: Control = settings._binding_buttons[last_action][1];
 		binding.grab_focus();

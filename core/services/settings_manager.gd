@@ -10,6 +10,7 @@ const SETTINGS_SECTION_META: String = "settings_meta";
 const SETTINGS_SECTION_LANGUAGE: String = "settings_language";
 const SETTINGS_SECTION_AUDIO: String = "settings_audio";
 const SETTINGS_SECTION_VIDEO: String = "settings_video";
+const SETTINGS_SECTION_SUBTITLES: String = "settings_subtitles";
 const SETTINGS_SECTION_INPUT: String = "settings_input";
 const SETTINGS_SECTION_AUTOSAVE: String = "settings_autosave";
 const INPUT_SETTINGS_DOMAIN_VERSION: int = 1;
@@ -18,6 +19,8 @@ const BOOL_FALSE_STRINGS: PackedStringArray = ["0", "false", "no", "off"];
 
 
 var _reported_settings_issues: Dictionary = {};
+var _display_preview: UserSettings;
+var _previous_window: Dictionary;
 
 
 func _ready() -> void:
@@ -40,6 +43,10 @@ func save_settings() -> bool:
 	_write_audio_settings(config, AppContext.settings);
 	_write_video_settings(config, AppContext.settings);
 	_write_input_settings(config, AppContext.settings);
+	config.set_value(SETTINGS_SECTION_SUBTITLES, "enabled", AppContext.settings.subtitles_enabled);
+	config.set_value(SETTINGS_SECTION_SUBTITLES, "size", AppContext.settings.subtitle_size);
+	config.set_value(SETTINGS_SECTION_SUBTITLES, "bold", AppContext.settings.subtitle_bold);
+	config.set_value(SETTINGS_SECTION_SUBTITLES, "background", AppContext.settings.subtitle_background);
 	_write_autosave_settings(config, AppContext.settings);
 	var result: Error = config.save(SETTINGS_PATH + ".tmp");
 	if result == OK:
@@ -65,7 +72,7 @@ func apply_settings() -> Dictionary:
 		),
 		"video": _apply_domain_with_recovery(
 			"video",
-			_apply_video_settings.bind(AppContext.settings),
+			_apply_video_settings.bind(_display_preview if _display_preview != null else AppContext.settings),
 			_recover_video_settings.bind(AppContext.settings)
 		),
 		"input": _apply_domain_with_recovery(
@@ -108,6 +115,10 @@ func _read_settings_file() -> UserSettings:
 	_read_audio_settings(config, settings);
 	_read_video_settings(config, settings);
 	_read_input_settings(config, settings);
+	settings.subtitles_enabled = _parse_bool_setting(config.get_value(SETTINGS_SECTION_SUBTITLES, "enabled", true), true, "subtitles.enabled");
+	settings.subtitle_size = _parse_int_setting(config.get_value(SETTINGS_SECTION_SUBTITLES, "size", 26), 26, "subtitles.size");
+	settings.subtitle_bold = _parse_bool_setting(config.get_value(SETTINGS_SECTION_SUBTITLES, "bold", false), false, "subtitles.bold");
+	settings.subtitle_background = _parse_volume_setting(config.get_value(SETTINGS_SECTION_SUBTITLES, "background", 0.6), 0.6, "subtitles.background");
 	_read_autosave_settings(config, settings);
 	_sanitize_settings(settings);
 	return settings;
@@ -192,9 +203,15 @@ func _read_video_settings(config: ConfigFile, settings: UserSettings) -> void:
 	);
 	settings.fullscreen = _parse_bool_setting(fullscreen, settings.fullscreen, "settings.video.fullscreen");
 	settings.vsync_enabled = _parse_bool_setting(vsync_enabled, settings.vsync_enabled, "settings.video.vsync_enabled");
+	settings.display_monitor = _parse_int_setting(config.get_value(SETTINGS_SECTION_VIDEO, "monitor", -1), -1, "video.monitor");
+	var resolution: Variant = config.get_value(SETTINGS_SECTION_VIDEO, "window_resolution", Vector2i.ZERO);
+	if resolution is Vector2i:
+		settings.window_resolution = resolution;
 
 
-func _read_input_settings(_config: ConfigFile, _settings: UserSettings) -> void:
+func _read_input_settings(config: ConfigFile, settings: UserSettings) -> void:
+	settings.mouse_sensitivity = _parse_float_setting(config.get_value(SETTINGS_SECTION_INPUT, "mouse_sensitivity", 1.0), 1.0, "input.mouse_sensitivity");
+	settings.gamepad_sensitivity = _parse_float_setting(config.get_value(SETTINGS_SECTION_INPUT, "gamepad_sensitivity", 1.0), 1.0, "input.gamepad_sensitivity");
 	# Input bindings are owned by `InputManager` and persisted in a dedicated file.
 	return;
 
@@ -345,10 +362,14 @@ func _write_audio_settings(config: ConfigFile, settings: UserSettings) -> void:
 
 func _write_video_settings(config: ConfigFile, settings: UserSettings) -> void:
 	config.set_value(SETTINGS_SECTION_VIDEO, "fullscreen", settings.fullscreen);
+	config.set_value(SETTINGS_SECTION_VIDEO, "monitor", settings.display_monitor);
+	config.set_value(SETTINGS_SECTION_VIDEO, "window_resolution", settings.window_resolution);
 	config.set_value(SETTINGS_SECTION_VIDEO, "vsync_enabled", settings.vsync_enabled);
 
 
-func _write_input_settings(config: ConfigFile, _settings: UserSettings) -> void:
+func _write_input_settings(config: ConfigFile, settings: UserSettings) -> void:
+	config.set_value(SETTINGS_SECTION_INPUT, "mouse_sensitivity", settings.mouse_sensitivity);
+	config.set_value(SETTINGS_SECTION_INPUT, "gamepad_sensitivity", settings.gamepad_sensitivity);
 	config.set_value(SETTINGS_SECTION_INPUT, "bindings_domain_version", INPUT_SETTINGS_DOMAIN_VERSION);
 
 
@@ -385,12 +406,17 @@ func _sanitize_audio_settings(settings: UserSettings) -> void:
 	settings.sfx_volume = clampf(settings.sfx_volume, 0.0, 1.0);
 
 
-func _sanitize_video_settings(_settings: UserSettings) -> void:
-	return;
+func _sanitize_video_settings(settings: UserSettings) -> void:
+	settings.display_monitor = maxi(-1, settings.display_monitor);
+	if settings.window_resolution.x < 640 or settings.window_resolution.y < 360:
+		settings.window_resolution = Vector2i.ZERO;
+	settings.subtitle_size = clampi(settings.subtitle_size, 18, 42);
+	settings.subtitle_background = clampf(settings.subtitle_background, 0.0, 1.0);
 
 
-func _sanitize_input_settings(_settings: UserSettings) -> void:
-	return;
+func _sanitize_input_settings(settings: UserSettings) -> void:
+	settings.mouse_sensitivity = clampf(settings.mouse_sensitivity, 0.1, 3.0);
+	settings.gamepad_sensitivity = clampf(settings.gamepad_sensitivity, 0.1, 3.0);
 
 
 func _sanitize_autosave_settings(settings: UserSettings) -> void:
@@ -485,7 +511,61 @@ func _recover_audio_settings(settings: UserSettings) -> void:
 	settings.sfx_volume = UserSettings.DEFAULT_SFX_VOLUME;
 
 
-func _apply_video_settings(settings: UserSettings) -> bool:
+func can_preview_display() -> bool:
+	return OS.has_feature("windows") and DisplayServer.get_name().to_lower() != "headless" and not Engine.is_embedded_in_editor();
+
+
+func preview_display(candidate: UserSettings) -> bool:
+	if not can_preview_display() or _display_preview != null:
+		return false;
+	_previous_window = {
+		"mode": DisplayServer.window_get_mode(),
+		"screen": DisplayServer.window_get_current_screen(),
+		"size": DisplayServer.window_get_size(),
+		"position": DisplayServer.window_get_position(),
+	};
+	candidate.vsync_enabled = AppContext.settings.vsync_enabled;
+	_display_preview = candidate;
+	if not _apply_video_settings(candidate, candidate.window_resolution != AppContext.settings.window_resolution):
+		finish_display_preview(false);
+		return false;
+	return true;
+
+
+func finish_display_preview(accepted: bool) -> bool:
+	if _display_preview == null:
+		return false;
+	var candidate: UserSettings = _display_preview;
+	_display_preview = null;
+	if accepted:
+		var previous: UserSettings = AppContext.settings.duplicate();
+		copy_display(candidate, AppContext.settings);
+		if save_settings():
+			_previous_window.clear();
+			return true;
+		copy_display(previous, AppContext.settings);
+	var previous_mode: int = _previous_window.mode;
+	var previous_screen: int = _previous_window.screen;
+	if previous_screen >= 0 and previous_screen < DisplayServer.get_screen_count():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED);
+		DisplayServer.window_set_current_screen(previous_screen);
+		if previous_mode == DisplayServer.WINDOW_MODE_WINDOWED:
+			DisplayServer.window_set_size(_previous_window.size);
+			DisplayServer.window_set_position(_previous_window.position);
+		DisplayServer.window_set_mode(previous_mode);
+	else:
+		_apply_video_settings(AppContext.settings);
+	_previous_window.clear();
+	return false;
+
+
+func copy_display(from: UserSettings, to: UserSettings) -> void:
+	to.fullscreen = from.fullscreen;
+	to.display_monitor = from.display_monitor;
+	to.window_resolution = from.window_resolution;
+
+
+func _apply_video_settings(settings: UserSettings, force_size: bool = false) -> bool:
 	if OS.has_feature("web"):
 		# Browser fullscreen must be requested directly from a user input handler.
 		return true;
@@ -503,13 +583,23 @@ func _apply_video_settings(settings: UserSettings) -> bool:
 		fullscreen_mode = DisplayServer.WINDOW_MODE_FULLSCREEN;
 	var expected_mode: int = fullscreen_mode if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED;
 	var was_fullscreen: bool = DisplayServer.window_get_mode() in [3, 4];
+	var current_screen: int = DisplayServer.window_get_current_screen();
+	var target_screen: int = settings.display_monitor;
+	if target_screen < 0 or target_screen >= DisplayServer.get_screen_count():
+		target_screen = current_screen;
+	var screen_changed: bool = target_screen != current_screen;
+	if screen_changed:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED);
+		DisplayServer.window_set_current_screen(target_screen);
 	DisplayServer.window_set_mode(expected_mode);
 	if not settings.fullscreen:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false);
-		if was_fullscreen:
-			var requested: Vector2i = Vector2i(ProjectSettings.get_setting("display/window/size/window_width_override", 1280), ProjectSettings.get_setting("display/window/size/window_height_override", 720));
-			var usable: Rect2i = DisplayServer.screen_get_usable_rect();
-			requested = requested.min(usable.size - Vector2i(64, 80));
+		var requested: Vector2i = settings.window_resolution;
+		if requested == Vector2i.ZERO:
+			requested = Vector2i(ProjectSettings.get_setting("display/window/size/window_width_override", 1280), ProjectSettings.get_setting("display/window/size/window_height_override", 720));
+		var usable: Rect2i = DisplayServer.screen_get_usable_rect(target_screen);
+		requested = requested.min((usable.size - Vector2i(64, 80)).max(Vector2i.ONE));
+		if force_size or was_fullscreen or screen_changed or (settings.window_resolution != Vector2i.ZERO and DisplayServer.window_get_size() != requested):
 			DisplayServer.window_set_size(requested);
 			var centered_offset: Vector2i = Vector2i(Vector2(usable.size - requested) * 0.5);
 			DisplayServer.window_set_position(usable.position + centered_offset);
@@ -518,6 +608,8 @@ func _apply_video_settings(settings: UserSettings) -> bool:
 
 func _recover_video_settings(settings: UserSettings) -> void:
 	settings.fullscreen = false;
+	settings.display_monitor = -1;
+	settings.window_resolution = Vector2i.ZERO;
 	settings.vsync_enabled = true;
 
 
