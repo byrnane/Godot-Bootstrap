@@ -49,6 +49,10 @@ func _ready() -> void:
 	_refresh_hint();
 
 
+func focus_action() -> void:
+	UiFocus.restore(_button);
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_refresh_hint();

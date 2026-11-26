@@ -230,10 +230,12 @@ func _apply_values() -> bool:
 func _apply_with_display(display: UserSettings, close_after: bool) -> bool:
 	var settings: UserSettings = AppContext.settings;
 	var changed: bool = settings.fullscreen != display.fullscreen or settings.display_monitor != display.display_monitor or settings.window_resolution != display.window_resolution;
-	var preview: bool = changed and SettingsManager.can_preview_display();
+	var can_preview: bool = SettingsManager.can_preview_display();
+	var preview: bool = changed and can_preview;
 	if not preview:
 		SettingsManager.copy_display(display, settings);
-	SettingsManager.apply_settings();
+	# The Windows preview owns changes to the window. Preserve the actual state for its rollback.
+	SettingsManager.apply_settings(can_preview);
 	if not SettingsManager.save_settings():
 		return false;
 	_is_dirty = false;

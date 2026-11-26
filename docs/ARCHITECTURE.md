@@ -80,10 +80,11 @@ This template is intentionally simple and predictable. It is not a universal gam
 `SettingsManager`
 
 - loads, validates, applies, and saves settings
-- keeps settings ownership split by domains (`language`, `audio`, `video`, `input`)
+- keeps settings ownership split by domains (`language`, `audio`, `video`, `input`, `autosave`)
 - persists domain sections with backward-compatible read fallback for legacy settings files
 - enforces strict type/range validation with fallback defaults for corrupted persisted values
 - applies domains through a recovery-aware pipeline and emits apply reports for diagnostics
+- persists subtitle style in `settings_subtitles` and delivers it through `settings_applied`
 
 `SaveManager`
 
