@@ -13,6 +13,16 @@ var _is_close_confirmation_pending: bool = false;
 var _is_reset_bindings_confirmation_pending: bool = false;
 var _pending_conflict_status_text: String = "";
 var _binding_buttons: Dictionary = {};
+var _monitor: OptionButton;
+var _resolution: OptionButton;
+var _subtitle_preview: UiSubtitle;
+var _subtitles_enabled: CheckBox;
+var _subtitle_size: HSlider;
+var _subtitle_bold: CheckBox;
+var _subtitle_background: HSlider;
+var _mouse_sensitivity: HSlider;
+var _gamepad_sensitivity: HSlider;
+var _display_pending: bool = false;
 
 
 @onready var settings_tabs = %SettingsTabs;
@@ -51,6 +61,7 @@ func _ready() -> void:
 	ui_volume_slider.value_changed.connect(_on_controls_changed);
 	sfx_volume_slider.value_changed.connect(_on_controls_changed);
 	fullscreen_check_box.toggled.connect(_on_fullscreen_toggled);
+	fullscreen_check_box.disabled = OS.has_feature("windows") and Engine.is_embedded_in_editor();
 	vsync_check_box.toggled.connect(_on_controls_changed);
 	autosave_enabled_check_box.toggled.connect(_on_controls_changed);
 	autosave_interval_spin_box.value_changed.connect(_on_controls_changed);
@@ -70,6 +81,7 @@ func _ready() -> void:
 	if not InputManager.rebind_conflicts_resolved.is_connected(_on_rebind_conflicts_resolved):
 		InputManager.rebind_conflicts_resolved.connect(_on_rebind_conflicts_resolved);
 	_build_bindings_ui();
+	_build_extra_settings();
 	_populate_locales();
 	_refresh_tab_titles();
 	_sync_from_settings();
@@ -107,6 +119,8 @@ func open_modal() -> void:
 
 
 func request_close() -> void:
+	if _display_pending:
+		return;
 	InputManager.cancel_rebind();
 	if not _is_dirty:
 		close_requested.emit();
@@ -164,6 +178,15 @@ func _sync_from_settings() -> void:
 	sfx_volume_slider.value = AppContext.settings.sfx_volume;
 	fullscreen_check_box.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN if OS.has_feature("web") else AppContext.settings.fullscreen;
 	vsync_check_box.button_pressed = AppContext.settings.vsync_enabled;
+	_sync_display_choices();
+	_subtitles_enabled.button_pressed = AppContext.settings.subtitles_enabled;
+	_subtitle_size.value = AppContext.settings.subtitle_size;
+	_subtitle_bold.button_pressed = AppContext.settings.subtitle_bold;
+	_subtitle_background.value = AppContext.settings.subtitle_background;
+	_refresh_subtitle_preview();
+	if _mouse_sensitivity != null:
+		_mouse_sensitivity.value = AppContext.settings.mouse_sensitivity;
+		_gamepad_sensitivity.value = AppContext.settings.gamepad_sensitivity;
 	autosave_enabled_check_box.button_pressed = AppContext.settings.autosave_enabled;
 	autosave_interval_spin_box.value = AppContext.settings.autosave_interval_seconds;
 	autosave_on_exit_check_box.button_pressed = AppContext.settings.autosave_on_exit;
@@ -182,7 +205,18 @@ func _apply_values() -> bool:
 	AppContext.settings.music_volume = float(music_volume_slider.value);
 	AppContext.settings.ui_volume = float(ui_volume_slider.value);
 	AppContext.settings.sfx_volume = float(sfx_volume_slider.value);
-	AppContext.settings.fullscreen = fullscreen_check_box.button_pressed;
+	var display: UserSettings = AppContext.settings.duplicate();
+	display.fullscreen = AppContext.settings.fullscreen if fullscreen_check_box.disabled else fullscreen_check_box.button_pressed;
+	if _monitor != null:
+		display.display_monitor = _monitor.get_selected_metadata();
+		display.window_resolution = _resolution.get_selected_metadata();
+	AppContext.settings.subtitles_enabled = _subtitles_enabled.button_pressed;
+	AppContext.settings.subtitle_size = int(_subtitle_size.value);
+	AppContext.settings.subtitle_bold = _subtitle_bold.button_pressed;
+	AppContext.settings.subtitle_background = _subtitle_background.value;
+	if _mouse_sensitivity != null:
+		AppContext.settings.mouse_sensitivity = _mouse_sensitivity.value;
+		AppContext.settings.gamepad_sensitivity = _gamepad_sensitivity.value;
 	AppContext.settings.vsync_enabled = vsync_check_box.button_pressed;
 	AppContext.settings.autosave_enabled = autosave_enabled_check_box.button_pressed;
 	AppContext.settings.autosave_interval_seconds = int(autosave_interval_spin_box.value);
@@ -190,12 +224,47 @@ func _apply_values() -> bool:
 	AppContext.settings.autosave_on_checkpoint = autosave_on_checkpoint_check_box.button_pressed;
 	AppContext.settings.autosave_score_step = int(autosave_score_step_spin_box.value);
 	AppContext.settings.autosave_capture_thumbnail = autosave_capture_thumbnail_check_box.button_pressed;
+	return _apply_with_display(display, true);
+
+
+func _apply_with_display(display: UserSettings, close_after: bool) -> bool:
+	var settings: UserSettings = AppContext.settings;
+	var changed: bool = settings.fullscreen != display.fullscreen or settings.display_monitor != display.display_monitor or settings.window_resolution != display.window_resolution;
+	var preview: bool = changed and SettingsManager.can_preview_display();
+	if not preview:
+		SettingsManager.copy_display(display, settings);
 	SettingsManager.apply_settings();
 	if not SettingsManager.save_settings():
 		return false;
 	_is_dirty = false;
 	_refresh_action_state();
-	return true;
+	if not preview:
+		return true;
+	if not SettingsManager.preview_display(display):
+		UiFeedback.toast(tr("UI_DISPLAY_PREVIEW_FAILED"), {"variant": "error"});
+		_sync_from_settings();
+		return false;
+	_display_pending = true;
+	UiFeedback.confirm(
+		tr("UI_DISPLAY_CONFIRM_BODY"),
+		_finish_display.bind(true, close_after),
+		_finish_display.bind(false, false),
+		{
+			"title": tr("UI_DISPLAY_CONFIRM_TITLE"),
+			"confirm_text": tr("UI_DISPLAY_KEEP"),
+			"cancel_text": tr("UI_DISPLAY_REVERT"),
+			"deadline_ms": Time.get_ticks_msec() + 15000,
+		}
+	);
+	return false;
+
+
+func _finish_display(accepted: bool, close_after: bool) -> void:
+	_display_pending = false;
+	var kept: bool = SettingsManager.finish_display_preview(accepted);
+	_sync_from_settings();
+	if kept and close_after:
+		close_requested.emit();
 
 
 func _get_selected_locale_value() -> String:
@@ -309,14 +378,18 @@ func _on_apply_button_pressed() -> void:
 
 
 func _on_reset_button_pressed() -> void:
+	var previous: UserSettings = AppContext.settings.duplicate();
 	AppContext.settings.reset_to_defaults();
+	var display: UserSettings = AppContext.settings.duplicate();
+	SettingsManager.copy_display(previous, AppContext.settings);
+	if fullscreen_check_box.disabled:
+		SettingsManager.copy_display(previous, display);
 	if OS.has_feature("web"):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED);
-	SettingsManager.apply_settings();
-	var saved: bool = SettingsManager.save_settings();
+	var saved: bool = _apply_with_display(display, false);
 	_populate_locales();
 	_sync_from_settings();
-	if not saved:
+	if not saved and not _display_pending:
 		_is_dirty = true;
 		_refresh_action_state();
 
@@ -328,6 +401,8 @@ func _on_close_button_pressed() -> void:
 func _on_fullscreen_toggled(enabled: bool) -> void:
 	if OS.has_feature("web") and not _is_syncing_controls:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED);
+	if _resolution != null:
+		_resolution.disabled = enabled;
 	_on_controls_changed(enabled);
 
 
@@ -337,12 +412,118 @@ func _on_controls_changed(_value: Variant = null) -> void:
 	_is_dirty = true;
 	_refresh_action_state();
 	_refresh_autosave_controls_state();
+	_refresh_subtitle_preview();
 
 
 func _on_locale_changed(_locale: String) -> void:
 	_populate_locales();
 	_refresh_tab_titles();
 	_build_bindings_ui();
+	_refresh_subtitle_preview();
+
+
+func _build_extra_settings() -> void:
+	var pages: Node = settings_tabs.pages_container;
+	var general: Node = pages.get_node("GeneralPage");
+	var subtitle_card = UI_CARD_SCENE.instantiate();
+	general.add_child(subtitle_card);
+	var subtitle_content: VBoxContainer = subtitle_card.get_node("ContentMargin/Content");
+	var subtitle_header = UI_SECTION_HEADER_SCENE.instantiate();
+	subtitle_header.title_key = "UI_SUBTITLES";
+	subtitle_content.add_child(subtitle_header);
+	_subtitles_enabled = _add_setting_toggle(subtitle_content, "UI_SUBTITLES_ENABLED");
+	_subtitle_size = _add_setting_slider(subtitle_content, "UI_SUBTITLE_SIZE", 18.0, 42.0, 1.0);
+	_subtitle_bold = _add_setting_toggle(subtitle_content, "UI_SUBTITLE_BOLD");
+	_subtitle_background = _add_setting_slider(subtitle_content, "UI_SUBTITLE_BACKGROUND", 0.0, 1.0, 0.01);
+	_subtitle_preview = preload("res://shared/ui/components/ui_subtitle.tscn").instantiate();
+	_subtitle_preview.follow_settings = false;
+	subtitle_content.add_child(_subtitle_preview);
+	if SettingsManager.can_preview_display():
+		var graphics: Node = fullscreen_check_box.get_parent().get_parent().get_parent();
+		_monitor = OptionButton.new();
+		_add_setting_row(graphics, "UI_DISPLAY_MONITOR", _monitor);
+		_monitor.item_selected.connect(_on_monitor_selected);
+		_resolution = OptionButton.new();
+		_add_setting_row(graphics, "UI_DISPLAY_RESOLUTION", _resolution);
+		_resolution.item_selected.connect(_on_controls_changed);
+	if bool(ProjectSettings.get_setting("game_template/input/look_sensitivity", false)):
+		var controls: Node = pages.get_node("ControlsPage/ControlsCard/ContentMargin/Content");
+		_mouse_sensitivity = _add_setting_slider(controls, "UI_MOUSE_SENSITIVITY", 0.1, 3.0, 0.05);
+		_gamepad_sensitivity = _add_setting_slider(controls, "UI_GAMEPAD_SENSITIVITY", 0.1, 3.0, 0.05);
+
+
+func _add_setting_row(parent: Node, caption: String, control: Control) -> void:
+	var row = preload("res://shared/ui/components/ui_form_row.tscn").instantiate();
+	row.compact = preload("res://shared/ui/theme/ui_density.gd").is_compact(self);
+	row.title_key = caption;
+	parent.add_child(row);
+	row.get_node("Content").add_child(control);
+
+
+func _add_setting_toggle(parent: Node, caption: String) -> CheckBox:
+	var toggle := CheckBox.new();
+	_add_setting_row(parent, caption, toggle);
+	toggle.toggled.connect(_on_controls_changed);
+	return toggle;
+
+
+func _add_setting_slider(parent: Node, caption: String, minimum: float, maximum: float, step: float) -> HSlider:
+	var slider := HSlider.new();
+	slider.min_value = minimum;
+	slider.max_value = maximum;
+	slider.step = step;
+	slider.custom_minimum_size.x = 110.0;
+	_add_setting_row(parent, caption, slider);
+	slider.value_changed.connect(_on_controls_changed);
+	return slider;
+
+
+func _refresh_subtitle_preview() -> void:
+	if _subtitle_preview == null:
+		return;
+	_subtitle_preview.show_line(tr("UI_SUBTITLE_PREVIEW"));
+	_subtitle_preview.apply_options(_subtitles_enabled.button_pressed, int(_subtitle_size.value), _subtitle_bold.button_pressed, _subtitle_background.value);
+
+
+func _sync_display_choices() -> void:
+	if _monitor == null:
+		return;
+	_monitor.clear();
+	_monitor.add_item("UI_DISPLAY_DEFAULT");
+	_monitor.set_item_metadata(0, -1);
+	for screen: int in range(DisplayServer.get_screen_count()):
+		_monitor.add_item(str(screen + 1));
+		_monitor.set_item_metadata(screen + 1, screen);
+	var monitor_index: int = AppContext.settings.display_monitor + 1;
+	_monitor.select(monitor_index if monitor_index < _monitor.item_count else 0);
+	_populate_resolutions(AppContext.settings.window_resolution);
+	_resolution.disabled = fullscreen_check_box.button_pressed;
+
+
+func _on_monitor_selected(index: int) -> void:
+	_populate_resolutions(_resolution.get_selected_metadata());
+	_on_controls_changed(index);
+
+
+func _populate_resolutions(selected_size: Vector2i) -> void:
+	var screen: int = _monitor.get_selected_metadata();
+	if screen < 0:
+		screen = DisplayServer.window_get_current_screen();
+	var limit: Vector2i = DisplayServer.screen_get_usable_rect(screen).size - Vector2i(64, 80);
+	_resolution.clear();
+	_resolution.add_item("UI_DISPLAY_DEFAULT");
+	_resolution.set_item_metadata(0, Vector2i.ZERO);
+	_resolution.select(0);
+	var sizes: Array[Vector2i] = [Vector2i(640, 360), Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)];
+	if selected_size != Vector2i.ZERO and selected_size not in sizes:
+		sizes.append(selected_size);
+	for dimensions: Vector2i in sizes:
+		if dimensions.x > limit.x or dimensions.y > limit.y:
+			continue;
+		_resolution.add_item("%d × %d" % [dimensions.x, dimensions.y]);
+		_resolution.set_item_metadata(_resolution.item_count - 1, dimensions);
+		if dimensions == selected_size:
+			_resolution.select(_resolution.item_count - 1);
 
 
 func _on_binding_button_pressed(action_name: StringName, binding_slot: int) -> void:

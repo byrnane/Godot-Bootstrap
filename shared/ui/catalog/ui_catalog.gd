@@ -1,9 +1,13 @@
 extends PanelContainer;
 
 func _ready() -> void:
+	var action_sample := VBoxContainer.new();
+	action_sample.set_script(preload("res://shared/ui/catalog/action_sample.gd"));
+	$Scroll/Margin/Content.add_child(action_sample);
+	$Scroll/Margin/Content.move_child(action_sample, 1);
 	if preload("res://shared/ui/theme/ui_density.gd").apply(self):
 		for row: Node in $Scroll/Margin/Content.get_children():
-			if row is BoxContainer:
+			if row is BoxContainer and not row.vertical:
 				row.vertical = true;
 	%Result.configure(tr("UI_RESULT_WIN"), tr("UI_RESULT_MESSAGE"), {
 		tr("UI_RESOURCE_HEALTH"): "80 / 100",

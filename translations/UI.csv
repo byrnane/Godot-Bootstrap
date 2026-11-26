@@ -276,3 +276,24 @@ P3_DEAD,Вы погибли,You died
 P3_RESULT_COPY,Три комнаты. Один пистолет. Еще одна попытка?,Three rooms. One pistol. One more try?
 P3_RESTART,Начать заново,Try again
 P3_MENU,В главное меню,Main menu
+UI_CATALOG_SIGNAL_STYLE,Стиль Still in Frame,Still in Frame style
+UI_CATALOG_HOLD,Удерживать кнопку,Hold the action
+UI_CATALOG_REBIND,Переназначить подтверждение в проекте,Rebind Confirm in this project
+UI_CATALOG_TRY_ACTION,Попробовать действие,Try the action
+UI_CATALOG_ACTION_DONE,Действие выполнено,Action completed
+UI_DISPLAY_MONITOR,Монитор,Monitor
+UI_DISPLAY_RESOLUTION,Разрешение окна,Window resolution
+UI_DISPLAY_DEFAULT,Автоматически,Automatic
+UI_DISPLAY_CONFIRM_TITLE,Сохранить этот видеорежим?,Keep this display mode?
+UI_DISPLAY_CONFIRM_BODY,Прежний режим вернется через {seconds} с.,Previous mode will return in {seconds} s.
+UI_DISPLAY_KEEP,Сохранить,Keep
+UI_DISPLAY_REVERT,Вернуть,Revert
+UI_DISPLAY_PREVIEW_FAILED,Не удалось применить видеорежим.,Could not apply the display mode.
+UI_SUBTITLES,Субтитры,Subtitles
+UI_SUBTITLE_SIZE,Размер текста,Text size
+UI_SUBTITLE_BOLD,Жирный текст,Bold text
+UI_SUBTITLE_BACKGROUND,Непрозрачность подложки,Background opacity
+UI_SUBTITLE_PREVIEW,Путь в следующую комнату открыт. Прежде чем уйти отсюда возьми все необходимое.,The path to the next room is open. Take what you need before leaving this room.
+UI_MOUSE_SENSITIVITY,Чувствительность мыши,Mouse sensitivity
+UI_GAMEPAD_SENSITIVITY,Чувствительность правого стика,Right stick sensitivity
+UI_SUBTITLES_ENABLED,Показывать субтитры,Show subtitles
