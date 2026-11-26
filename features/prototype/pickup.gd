@@ -3,6 +3,8 @@ class_name RetroPickup
 
 @export var stable_id: String = "pickup"
 @export_enum("medkit", "ammo", "exit") var kind: String = "ammo"
+## Zero uses a single press. A positive duration requires holding at this target.
+@export_range(0.0, 5.0, 0.05, "or_greater") var hold_seconds: float = 0.0
 var consumed: bool = false
 
 func _ready() -> void:

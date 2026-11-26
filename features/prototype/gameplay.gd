@@ -16,6 +16,9 @@ var outcome: String = ""
 var focus_available: bool = true
 var wants_capture: bool = true
 var interaction: RetroPickup
+var _hold_target: RetroPickup
+var _hold_elapsed: float = 0.0
+var _hud: Control
 var room_checkpoint: int = 0
 var refresh_left: float = 0.0
 var impact: MeshInstance3D
@@ -30,6 +33,7 @@ func get_hud_scene() -> PackedScene:
 	return preload("res://features/prototype/hud.tscn")
 
 func bind_hud(hud: Control) -> void:
+	_hud = hud
 	view_changed.connect(hud.apply_view_model)
 	hud.pause_requested.connect(_pause)
 	hud.restart_requested.connect(_restart)
@@ -37,6 +41,7 @@ func bind_hud(hud: Control) -> void:
 	hud.apply_view_model(_view())
 
 func unbind_hud(hud: Control) -> void:
+	_hud = null
 	if view_changed.is_connected(hud.apply_view_model):
 		view_changed.disconnect(hud.apply_view_model)
 
@@ -49,6 +54,7 @@ func on_enter(_payload: SceneTransitionPayload = null) -> void:
 	AudioManager.play_music(preload("res://assets/music/level_a.mp3"))
 	player = level.get_node("Player") as RetroPlayer
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
+	player.set_controls_enabled(false)
 	for node: Node in level.find_children("*", "CharacterBody3D", true, false):
 		if node is RetroZombie:
 			enemies.append(node)
@@ -106,6 +112,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		focus_available = false
 		wants_capture = false
+		_hold_target = null
+		_hold_elapsed = 0.0
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		focus_available = true
@@ -118,11 +126,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not wants_capture and _can_play():
 		wants_capture = true
+		player.consume_control_event(event)
 		# Web pointer lock must be requested inside a real input callback.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("proto_interact") and player.enabled:
-		interact()
+	elif event.is_action_released("proto_interact"):
+		_hold_target = null
+		_hold_elapsed = 0.0
+	elif event.is_action_pressed("proto_interact") and player.enabled and _can_play():
+		var target: RetroPickup = find_interaction()
+		if target != null and target.hold_seconds > 0.0:
+			_hold_target = target
+			_hold_elapsed = 0.0
+		else:
+			interact()
+		get_viewport().set_input_as_handled()
+
+func focus_default_control() -> void:
+	if not outcome.is_empty() and is_instance_valid(_hud):
+		_hud.focus_result()
+
 
 func _can_play() -> bool:
 	return outcome.is_empty() and focus_available and AppContext.state == AppState.Value.IN_GAME and not UiShell.has_open_modals() and not SceneRouter.is_loading() and not TransitionManager.is_active()
@@ -133,7 +156,8 @@ func _process(delta: float) -> void:
 	var allowed: bool = _can_play()
 	if OS.has_feature("web"):
 		wants_capture = allowed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	player.enabled = allowed and wants_capture
+	var native_gamepad: bool = not OS.has_feature("web") and InputManager.last_device == &"gamepad"
+	player.set_controls_enabled(allowed and (wants_capture or native_gamepad))
 	for enemy: RetroZombie in enemies:
 		enemy.enabled = player.enabled
 	var mode: int = Input.MOUSE_MODE_CAPTURED if allowed and wants_capture else Input.MOUSE_MODE_VISIBLE
@@ -147,7 +171,21 @@ func _process(delta: float) -> void:
 			room_checkpoint = next_checkpoint
 			_sync_state()
 			AutosaveManager.emit_checkpoint("prototype_room_%d" % next_checkpoint, {})
-	interaction = find_interaction() if allowed else null
+	interaction = find_interaction() if player.enabled else null
+	_update_hold(delta)
+	if is_instance_valid(_hud):
+		var camera: Camera3D = player.active_camera()
+		var position_in_view: Vector2 = Vector2.ZERO
+		var label: String = ""
+		var progress: float = -1.0
+		if is_instance_valid(interaction) and not interaction.consumed and outcome.is_empty():
+			var anchor: Vector3 = interaction.global_position + Vector3.UP * 0.25
+			if not camera.is_position_behind(anchor):
+				position_in_view = camera.unproject_position(anchor)
+				label = _interaction_label()
+				if interaction.hold_seconds > 0.0:
+					progress = _hold_elapsed / interaction.hold_seconds if _hold_target == interaction else 0.0
+		_hud.present_interaction(label, position_in_view, progress)
 	impact_left -= delta
 	if impact != null:
 		impact.visible = impact_left > 0.0
@@ -155,6 +193,19 @@ func _process(delta: float) -> void:
 	if refresh_left <= 0.0:
 		refresh_left = 0.1
 		view_changed.emit(_view())
+
+func _update_hold(delta: float) -> void:
+	if not is_instance_valid(_hold_target) or interaction != _hold_target or not Input.is_action_pressed(&"proto_interact"):
+		_hold_target = null
+		_hold_elapsed = 0.0
+		return
+	_hold_elapsed += delta
+	if _hold_elapsed >= _hold_target.hold_seconds:
+		var target: RetroPickup = _hold_target
+		_hold_target = null
+		_hold_elapsed = 0.0
+		_interact_with(target)
+
 
 func find_interaction() -> RetroPickup:
 	var camera: Camera3D = player.active_camera()
@@ -172,8 +223,12 @@ func find_interaction() -> RetroPickup:
 
 func interact() -> bool:
 	var target: RetroPickup = find_interaction()
-	if target == null:
+	if target == null or target.hold_seconds > 0.0:
 		return false
+	return _interact_with(target)
+
+
+func _interact_with(target: RetroPickup) -> bool:
 	if target.kind == "exit":
 		if living_enemies() > 0:
 			return false
@@ -213,7 +268,7 @@ func _sync_state(initial_entry: bool = false) -> void:
 		"consumed": consumed, "outcome": outcome, "checkpoint": room_checkpoint}
 
 func _view() -> Dictionary:
-	var result: Dictionary = {"health": 100, "magazine": 8, "reserve": 24, "remaining": 5, "outcome": outcome, "interaction": "", "reloading": false, "captured": wants_capture}
+	var result: Dictionary = {"health": 100, "magazine": 8, "reserve": 24, "remaining": 5, "outcome": outcome, "interaction": "", "reloading": false, "captured": player.enabled if is_instance_valid(player) else wants_capture}
 	if is_instance_valid(player):
 		result.health = player.health
 		result.magazine = player.magazine
@@ -222,10 +277,15 @@ func _view() -> Dictionary:
 		result.reloading = player.reloading
 		result.third_person = player.third_person
 	if is_instance_valid(interaction):
-		result.interaction = interaction.label_key()
-		if interaction.kind == "exit" and living_enemies() > 0:
-			result.interaction = "P3_EXIT_LOCKED"
+		result.interaction = _interaction_label()
 	return result
+
+
+func _interaction_label() -> String:
+	if interaction.kind == "exit" and living_enemies() > 0:
+		return "P3_EXIT_LOCKED"
+	return interaction.label_key()
+
 
 func _pause() -> void:
 	if AppContext.state == AppState.Value.PAUSED:

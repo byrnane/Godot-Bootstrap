@@ -297,3 +297,7 @@ UI_SUBTITLE_PREVIEW,Путь в следующую комнату открыт. 
 UI_MOUSE_SENSITIVITY,Чувствительность мыши,Mouse sensitivity
 UI_GAMEPAD_SENSITIVITY,Чувствительность правого стика,Right stick sensitivity
 UI_SUBTITLES_ENABLED,Показывать субтитры,Show subtitles
+P3_LAB_TITLE,Полигон 3D-ассетов,3D asset lab
+P3_LAB_CONTROLS,ЛКМ: захват мыши  ·  Esc: отпустить  ·  L: сменить свет,Click to capture mouse  ·  Esc to release  ·  L to switch light
+P3_LAB_SIDE_LIGHT,Боковой свет,Side light
+P3_LAB_EVEN_LIGHT,Равномерный свет,Even light

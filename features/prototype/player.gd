@@ -16,7 +16,12 @@ var enabled: bool = true
 var reloading: bool = false
 var reload_left: float = 0.0
 var shot_left: float = 0.0
-var sensitivity: float = 0.0025
+const MOUSE_RADIANS_PER_PIXEL: float = 0.0025
+const STICK_RADIANS_PER_SECOND: float = 2.5
+@export var inspection_only: bool = false
+const EDGE_ACTIONS: Array[StringName] = [&"proto_view", &"proto_fire", &"proto_reload", &"proto_jump"]
+var _blocked_actions: Dictionary = {}
+var _inspection_spawn: Transform3D
 var visual: Node3D
 var arms: Node3D
 var gun: Node3D
@@ -31,6 +36,10 @@ var muzzle_light: OmniLight3D
 @onready var third_camera: Camera3D = $CameraPivot/SpringArm/ThirdCamera
 
 func _ready() -> void:
+	if inspection_only:
+		_inspection_spawn = transform
+		first_camera.make_current()
+		return
 	visual = _model("player", self)
 	if visual != null:
 		body_animation = visual.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -94,17 +103,38 @@ func set_camera_mode(value: bool) -> void:
 	changed.emit()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not enabled or health <= 0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not enabled or health <= 0 or (not inspection_only and (UiShell.has_open_modals() or AppContext.state != AppState.Value.IN_GAME)):
 		return
-	if event is InputEventMouseMotion:
-		rotate_y(-event.relative.x * sensitivity)
-		pivot.rotation.x = clampf(pivot.rotation.x - event.relative.y * sensitivity, -1.2, 1.2)
-	elif event.is_action_pressed("proto_view"):
-		set_camera_mode(not third_person)
-	elif event.is_action_pressed("proto_fire"):
-		shoot()
-	elif event.is_action_pressed("proto_reload"):
-		begin_reload()
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_adjust_view(event.screen_relative * MOUSE_RADIANS_PER_PIXEL * AppContext.settings.mouse_sensitivity)
+
+
+func _adjust_view(radians: Vector2) -> void:
+	rotate_y(-radians.x)
+	pivot.rotation.x = clampf(pivot.rotation.x - radians.y, -1.2, 1.2)
+
+
+func set_controls_enabled(allowed: bool) -> void:
+	if allowed and not enabled:
+		for action: StringName in EDGE_ACTIONS:
+			if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
+				_blocked_actions[action] = true
+	enabled = allowed
+
+
+func consume_control_event(event: InputEvent) -> void:
+	for action: StringName in EDGE_ACTIONS:
+		if event.is_action_pressed(action):
+			_blocked_actions[action] = true
+
+
+func _started(action: StringName) -> bool:
+	if _blocked_actions.has(action):
+		if not Input.is_action_pressed(action):
+			_blocked_actions.erase(action)
+		return false
+	return Input.is_action_just_pressed(action)
+
 
 func _physics_process(delta: float) -> void:
 	shot_left = maxf(shot_left - delta, 0.0)
@@ -113,6 +143,17 @@ func _physics_process(delta: float) -> void:
 	if not enabled or health <= 0:
 		velocity = Vector3.ZERO
 		return
+	var look: Vector2 = Input.get_vector(&"proto_look_left", &"proto_look_right", &"proto_look_up", &"proto_look_down")
+	if not look.is_zero_approx():
+		_adjust_view(look * STICK_RADIANS_PER_SECOND * delta * AppContext.settings.gamepad_sensitivity)
+	if not inspection_only:
+		if _started(&"proto_view"):
+			set_camera_mode(not third_person)
+		if _started(&"proto_fire"):
+			shoot()
+		if _started(&"proto_reload"):
+			begin_reload()
+	var jump: bool = _started(&"proto_jump")
 	if reloading:
 		reload_left -= delta
 		if reload_left <= 0.0:
@@ -128,11 +169,16 @@ func _physics_process(delta: float) -> void:
 	velocity.z = direction.z * speed
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta
-	elif Input.is_action_just_pressed("proto_jump"):
+	elif jump:
 		velocity.y = 5.5
 	move_and_slide()
 	if global_position.y < -5.0:
-		take_damage(100)
+		if inspection_only:
+			transform = _inspection_spawn
+			pivot.rotation.x = 0.0
+			velocity = Vector3.ZERO
+		else:
+			take_damage(100)
 	if not reloading and shot_left <= 0.0:
 		play_clip(body_animation, "Walk" if axis.length() > 0.1 else "Idle")
 	if not reloading and shot_left <= 0.0:

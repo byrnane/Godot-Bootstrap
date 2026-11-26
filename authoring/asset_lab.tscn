@@ -1,0 +1,120 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://authoring/asset_lab.gd" id="script"]
+[ext_resource type="PackedScene" path="res://features/prototype/player.tscn" id="player"]
+[ext_resource type="PackedScene" path="res://features/props/demo_crate.tscn" id="crate"]
+
+[sub_resource type="Environment" id="Environment_room"]
+background_mode = 1
+background_color = Color(0.13, 0.15, 0.18, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.92, 0.95, 1, 1)
+ambient_light_energy = 0.85
+resource_local_to_scene = true
+
+[sub_resource type="StandardMaterial3D" id="Material_floor"]
+albedo_color = Color(0.21, 0.23, 0.26, 1)
+roughness = 0.96
+
+[sub_resource type="BoxMesh" id="Mesh_floor"]
+material = SubResource("Material_floor")
+size = Vector3(12, 0.2, 12)
+
+[sub_resource type="BoxShape3D" id="Shape_floor"]
+size = Vector3(12, 0.2, 12)
+
+[sub_resource type="StandardMaterial3D" id="Material_wall"]
+albedo_color = Color(0.28, 0.31, 0.34, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="Mesh_wall"]
+material = SubResource("Material_wall")
+size = Vector3(12, 3.4, 0.22)
+
+[sub_resource type="BoxShape3D" id="Shape_wall"]
+size = Vector3(12, 3.4, 0.22)
+
+[sub_resource type="StandardMaterial3D" id="Material_ruler"]
+albedo_color = Color(0.9, 0.64, 0.3, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="Mesh_ruler"]
+material = SubResource("Material_ruler")
+size = Vector3(0.075, 1, 0.075)
+
+[node name="AssetLab" type="Node3D"]
+script = ExtResource("script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_room")
+
+[node name="SideLight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-27, -55, 0)
+light_color = Color(1, 0.88, 0.72, 1)
+light_energy = 1.45
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+position = Vector3(0, -0.1, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("Mesh_floor")
+
+[node name="Collision" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("Shape_floor")
+
+[node name="BackWall" type="StaticBody3D" parent="."]
+position = Vector3(0, 1.7, -6)
+
+[node name="Mesh" type="MeshInstance3D" parent="BackWall"]
+mesh = SubResource("Mesh_wall")
+
+[node name="Collision" type="CollisionShape3D" parent="BackWall"]
+shape = SubResource("Shape_wall")
+
+[node name="MeterGrid" type="MeshInstance3D" parent="."]
+
+[node name="ReferenceCrate" parent="." instance=ExtResource("crate")]
+position = Vector3(-1.55, 0, -0.65)
+
+[node name="Meter" type="MeshInstance3D" parent="."]
+position = Vector3(-2.65, 0.5, -0.65)
+mesh = SubResource("Mesh_ruler")
+
+[node name="MeterLabel" type="Label3D" parent="Meter"]
+position = Vector3(0, 0.65, 0)
+text = "1 m"
+font_size = 44
+outline_size = 7
+billboard = 1
+no_depth_test = true
+
+[node name="AssetUnderTest" type="Node3D" parent="."]
+position = Vector3(0.9, 0, -0.65)
+
+[node name="Player" parent="." instance=ExtResource("player")]
+position = Vector3(0.0, 0.05, 4.5)
+inspection_only = true
+
+[node name="Info" type="CanvasLayer" parent="."]
+
+[node name="Margin" type="MarginContainer" parent="Info"]
+offset_left = 24.0
+offset_top = 24.0
+mouse_filter = 2
+
+[node name="Instructions" type="VBoxContainer" parent="Info/Margin"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="Info/Margin/Instructions"]
+layout_mode = 2
+theme_type_variation = &"UiSection"
+text = "P3_LAB_TITLE"
+
+[node name="Controls" type="Label" parent="Info/Margin/Instructions"]
+layout_mode = 2
+text = "P3_LAB_CONTROLS"
+
+[node name="LightMode" type="Label" parent="Info/Margin/Instructions"]
+layout_mode = 2

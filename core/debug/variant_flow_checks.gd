@@ -2,15 +2,70 @@ extends RefCounted
 
 static func run(runner: Node) -> Array[String]:
 	var errors: Array[String] = []
-	AppFlow.start_new_game()
+	await tap(runner, JOY_BUTTON_A)
 	if not await runner._wait_until(func() -> bool: return SceneRouter.current_scene_id == Scenes.GAMEPLAY and not SceneRouter.is_loading() and not TransitionManager.is_active(), 8.0):
-		return ["3d: gameplay did not load"]
+		return ["3d: Xbox A did not start the game from the menu"]
 	await runner.get_tree().physics_frame
 	await runner.get_tree().physics_frame
 	var game: Variant = SceneRouter.current_scene_root
 	var player: RetroPlayer = game.player
 	check(errors, game.enemies.size() == 5, "five zombies should spawn")
 	check(errors, game.pickups.size() == 5, "four pickups and the exit should spawn")
+	var spawn_position: Vector3 = player.position
+	var initial_yaw: float = player.rotation.y
+	pad_axis(JOY_AXIS_RIGHT_X, 0.7)
+	await runner.get_tree().create_timer(0.18).timeout
+	pad_axis(JOY_AXIS_RIGHT_X, 0.0)
+	check(errors, absf(player.rotation.y - initial_yaw) > 0.08, "right stick must rotate the camera")
+	player.rotation.y = initial_yaw
+	pad_axis(JOY_AXIS_LEFT_Y, -0.8)
+	await runner.get_tree().create_timer(0.22).timeout
+	pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+	check(errors, player.position.distance_to(spawn_position) > 0.2, "left stick must move the character")
+	player.position = spawn_position
+	player.velocity = Vector3.ZERO
+	await tap(runner, JOY_BUTTON_RIGHT_STICK)
+	check(errors, player.third_person, "R3 must switch to the shoulder camera")
+	await tap(runner, JOY_BUTTON_RIGHT_STICK)
+	check(errors, player.first_camera.current, "R3 must switch back to the first-person camera")
+
+	await tap(runner, JOY_BUTTON_START)
+	check(errors, await runner._wait_until(func() -> bool: return UiShell.has_open_modals() and AppContext.state == AppState.Value.PAUSED, 3.0), "Menu must open the pause modal")
+	game.wants_capture = false
+	var paused_y: float = player.position.y
+	var pause_modal: PauseModal = UiShell.get_node("ModalLayer/PauseModal")
+	pause_modal.resume_button.grab_focus()
+	pad_button(JOY_BUTTON_A, true)
+	await runner.get_tree().create_timer(0.08).timeout
+	pad_button(JOY_BUTTON_A, false)
+	check(errors, await runner._wait_until(func() -> bool: return player.enabled and not UiShell.has_open_modals(), 3.0), "Xbox resume must work without recapturing the mouse")
+	check(errors, absf(player.position.y - paused_y) < 0.05 and player.velocity.y <= 0.0, "A used to resume must not jump")
+	await tap(runner, JOY_BUTTON_A)
+	check(errors, player.position.y > paused_y + 0.12, "fresh Xbox A must jump")
+	await runner.get_tree().create_timer(0.7).timeout
+	var full_magazine: int = player.magazine
+	pad_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await runner.get_tree().create_timer(0.35).timeout
+	pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	check(errors, player.magazine == full_magazine - 1, "RT must fire once per trigger pull")
+	await tap(runner, JOY_BUTTON_X)
+	check(errors, player.reloading, "X must start reload")
+	await runner.get_tree().create_timer(2.1).timeout
+	check(errors, player.magazine == full_magazine, "controller reload must refill the magazine")
+	player.reserve += 1
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = runner.get_viewport().get_visible_rect().size * 0.5
+	click.pressed = true
+	Input.parse_input_event(click)
+	await runner.get_tree().create_timer(0.09).timeout
+	check(errors, game.wants_capture and player.magazine == full_magazine, "recapture after gamepad must not fire")
+	click.pressed = false
+	Input.parse_input_event(click)
+	InputManager.last_device = &"keyboard"
+	game.wants_capture = true
+	await runner.get_tree().process_frame
+
 	var yaw: float = player.rotation.y
 	player.set_camera_mode(true)
 	check(errors, player.third_camera.current and not player.first_camera.current, "third-person camera should become current")
@@ -121,6 +176,40 @@ static func run(runner: Node) -> Array[String]:
 	await runner.get_tree().physics_frame
 	await runner.get_tree().physics_frame
 	check(errors, game.find_interaction() == medkit2, "nearby visible item should be reachable")
+	var enemy_process_modes: Array[int] = []
+	for nearby_enemy: RetroZombie in game.enemies:
+		enemy_process_modes.append(nearby_enemy.process_mode)
+		nearby_enemy.process_mode = Node.PROCESS_MODE_DISABLED
+	medkit2.hold_seconds = 0.5
+	player.health = 40
+	pad_button(JOY_BUTTON_Y, true)
+	await runner.get_tree().create_timer(0.24).timeout
+	var hud: Variant = UiShell._current_hud
+	check(errors, hud.world_prompt.visible and hud.world_prompt.key_text == "Y" and hud.world_prompt.hold_progress > 0.0, "world prompt must show current controller and hold progress")
+	if DisplayServer.get_name().to_lower() != "headless":
+		runner.get_viewport().get_texture().get_image().save_png("user://3d-interaction.png")
+	pad_button(JOY_BUTTON_Y, false)
+	await runner.get_tree().process_frame
+	check(errors, not medkit2.consumed and game._hold_elapsed == 0.0, "release must cancel unfinished hold")
+	pad_button(JOY_BUTTON_Y, true)
+	await runner.get_tree().create_timer(0.2).timeout
+	player.rotation.y += PI
+	await runner.get_tree().create_timer(0.08).timeout
+	aim_at(player, medkit2.global_position + Vector3.UP * 0.2)
+	await runner.get_tree().create_timer(0.55).timeout
+	check(errors, not medkit2.consumed, "lost aim must require a fresh press even after reacquiring the same target")
+	pad_button(JOY_BUTTON_Y, false)
+	await runner.get_tree().process_frame
+	pad_button(JOY_BUTTON_Y, true)
+	await runner.get_tree().create_timer(0.7).timeout
+	check(errors, medkit2.consumed and player.health == 75, "finished hold must activate the pickup once")
+	pad_button(JOY_BUTTON_Y, false)
+	medkit2.consumed = false
+	medkit2.collision_layer = 8
+	medkit2.show()
+	medkit2.hold_seconds = 0.0
+	for index: int in game.enemies.size():
+		game.enemies[index].process_mode = enemy_process_modes[index]
 	player.position = Vector3(3.4, 0.05, -14.8)
 	aim_at(player, medkit2.global_position + Vector3.UP * 0.2)
 	await runner.get_tree().physics_frame
@@ -177,9 +266,21 @@ static func run(runner: Node) -> Array[String]:
 	aim_at(player, find_pickup(game, "exit").global_position + Vector3.UP * 0.8)
 	await runner.get_tree().physics_frame
 	await runner.get_tree().physics_frame
-	check(errors, game.interact() and game.outcome == "won", "cleared exit interaction should win")
-	AppFlow.return_to_main_menu()
-	await runner._wait_until(func() -> bool: return SceneRouter.current_scene_id == Scenes.MAIN_MENU and not TransitionManager.is_active(), 8.0)
+	await tap(runner, JOY_BUTTON_Y)
+	check(errors, game.outcome == "won", "Xbox Y at the cleared exit must win")
+	await runner.get_tree().create_timer(0.2).timeout
+	var winner_hud: Variant = UiShell._current_hud
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(5, 0)
+	Input.parse_input_event(motion)
+	await runner.get_tree().process_frame
+	check(errors, not winner_hud.restart_button.has_focus(), "pointer must release the result navigation focus")
+	await tap(runner, JOY_BUTTON_DPAD_DOWN)
+	check(errors, winner_hud.restart_button.has_focus(), "Xbox must restore result navigation after mouse input")
+	await tap(runner, JOY_BUTTON_DPAD_DOWN)
+	check(errors, winner_hud.menu_button.has_focus(), "Xbox must reach the result menu button")
+	await tap(runner, JOY_BUTTON_A)
+	check(errors, await runner._wait_until(func() -> bool: return SceneRouter.current_scene_id == Scenes.MAIN_MENU and not TransitionManager.is_active(), 8.0), "Xbox must return from result to the main menu")
 	# Old save content should remain a valid entrance to the new example.
 	SessionContext.game_data = {"prototype_version": 1, "player": null, "enemies": [], "consumed": null}
 	AppFlow.start_session(_resume_params())
@@ -188,6 +289,27 @@ static func run(runner: Node) -> Array[String]:
 	AppFlow.return_to_main_menu()
 	await runner._wait_until(func() -> bool: return SceneRouter.current_scene_id == Scenes.MAIN_MENU and not TransitionManager.is_active(), 8.0)
 	return errors
+
+static func pad_button(button: JoyButton, pressed: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+static func pad_axis(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+
+
+static func tap(runner: Node, button: JoyButton) -> void:
+	pad_button(button, true)
+	await runner.get_tree().create_timer(0.04).timeout
+	pad_button(button, false)
+	await runner.get_tree().create_timer(0.04).timeout
+
 
 static func _resume_params() -> SessionStartParams:
 	var params: SessionStartParams = SessionStartParams.new()

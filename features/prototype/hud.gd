@@ -8,6 +8,7 @@ var resources: UiResources
 var objective: Control
 var ammo: Label
 var interaction_label: Label
+var world_prompt: UiInteractionPrompt
 var instructions: Label
 var center: Label
 var overlay: PanelContainer
@@ -43,6 +44,9 @@ func _ready() -> void:
 	interaction_label = _label(self, 24)
 	place(interaction_label, Control.PRESET_CENTER_BOTTOM, Rect2(-420, -180, 840, 50))
 	interaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	world_prompt = preload("res://shared/ui/components/ui_interaction_prompt.tscn").instantiate()
+	add_child(world_prompt)
+	world_prompt.hide()
 	pause_button = Button.new()
 	pause_button.theme_type_variation = &"UiIconButton"
 	pause_button.icon = preload("res://shared/ui/theme/icons/semantic/pause.svg")
@@ -75,6 +79,7 @@ func _ready() -> void:
 	menu_button.custom_minimum_size.y = 48
 	column.add_child(menu_button)
 	menu_button.pressed.connect(func() -> void: menu_requested.emit())
+	UiFocus.apply_vertical_focus_cycle([restart_button, menu_button])
 	overlay.visible = false
 	AudioManager.bind_ui_sounds(self)
 
@@ -103,11 +108,9 @@ func apply_view_model(value: Dictionary) -> void:
 	resources.reset_size()
 	objective.text = tr("P3_OBJECTIVE").format({"count": data.get("remaining", 5)}) if int(data.get("remaining", 5)) > 0 else tr("P3_OBJECTIVE_EXIT")
 	ammo.text = tr("P3_RELOADING") if data.get("reloading", false) else "%02d / %02d" % [data.get("magazine", 8), data.get("reserve", 24)]
-	instructions.text = tr("P3_HINTS").format({"view": InputManager.get_action_binding_text(&"proto_view"), "reload": InputManager.get_action_binding_text(&"proto_reload"), "pause": InputManager.get_action_binding_text(&"ui_pause")})
+	instructions.text = tr("P3_HINTS").format({"view": InputManager.get_action_hint(&"proto_view"), "reload": InputManager.get_action_hint(&"proto_reload"), "pause": InputManager.get_action_hint(&"ui_pause")})
 	interaction_label.text = ""
-	if not str(data.get("interaction", "")).is_empty():
-		interaction_label.text = "[%s] %s" % [InputManager.get_action_binding_text(&"proto_interact"), tr(data.interaction)]
-	elif not data.get("captured", true) and str(data.get("outcome", "")).is_empty():
+	if not data.get("captured", true) and str(data.get("outcome", "")).is_empty():
 		interaction_label.text = tr("P3_CLICK_TO_PLAY")
 	var outcome: String = str(data.get("outcome", ""))
 	overlay.visible = not outcome.is_empty()
@@ -117,6 +120,29 @@ func apply_view_model(value: Dictionary) -> void:
 		result_copy.text = tr("P3_RESULT_COPY")
 		restart_button.text = tr("P3_RESTART")
 		menu_button.text = tr("P3_MENU")
-		if outcome != last_outcome:
-			restart_button.grab_focus()
+		if outcome != last_outcome and InputManager.ui_navigation_active:
+			focus_result()
 	last_outcome = outcome
+
+
+func focus_result() -> void:
+	if overlay.is_visible_in_tree():
+		restart_button.grab_focus()
+
+
+func present_interaction(label: String, screen_point: Vector2, progress: float) -> void:
+	world_prompt.visible = not label.is_empty()
+	if label.is_empty():
+		return
+	var hint: String = InputManager.get_action_hint(&"proto_interact")
+	if world_prompt.key_text != hint:
+		world_prompt.key_text = hint
+	if world_prompt.text != label:
+		world_prompt.text = label
+	world_prompt.hold_progress = progress
+	var minimum: Vector2 = world_prompt.get_combined_minimum_size()
+	if world_prompt.size != minimum:
+		world_prompt.size = minimum
+	var local_point: Vector2 = get_global_transform_with_canvas().affine_inverse() * screen_point
+	var high: Vector2 = (size - minimum - Vector2(16, 16)).max(Vector2(16, 16))
+	world_prompt.position = (local_point + Vector2(28, 24)).clamp(Vector2(16, 16), high)
