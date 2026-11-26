@@ -17,18 +17,32 @@ theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 12
 mouse_filter = 2
 
-[node name="Row" type="HBoxContainer" parent="Margin"]
+[node name="Content" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Row" type="HBoxContainer" parent="Margin/Content"]
 layout_mode = 2
 theme_override_constants/separation = 12
 mouse_filter = 2
 
-[node name="Key" parent="Margin/Row" instance=ExtResource("key")]
+[node name="Key" parent="Margin/Content/Row" instance=ExtResource("key")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Text" type="Label" parent="Margin/Row"]
+[node name="Text" type="Label" parent="Margin/Content/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"UiLabel"
 text = ""
 mouse_filter = 2
+
+[node name="HoldProgress" type="ProgressBar" parent="Margin/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0, 6)
+mouse_filter = 2
+max_value = 1.0
+step = 0.0
+show_percentage = false

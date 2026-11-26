@@ -7,6 +7,8 @@ signal canceled(request_id: int);
 
 var _request_id: int = -1;
 var _is_alert_mode: bool = false;
+var _deadline_ms: int = 0;
+var _message: String = "";
 
 
 @onready var status_badge = %StatusBadge;
@@ -45,7 +47,22 @@ func request_close() -> void:
 func _on_confirm_button_pressed() -> void:
 	if _request_id < 0:
 		return;
+	if _deadline_ms > 0 and Time.get_ticks_msec() >= _deadline_ms:
+		canceled.emit(_request_id);
+		return;
 	confirmed.emit(_request_id);
+
+
+func _process(_delta: float) -> void:
+	if _deadline_ms == 0 or not visible or _is_closing:
+		return;
+	var remaining: int = _deadline_ms - Time.get_ticks_msec();
+	if remaining <= 0:
+		canceled.emit(_request_id);
+		return;
+	var message: String = _message.format({"seconds": ceili(remaining / 1000.0)});
+	if message_label.text != message:
+		message_label.text = message;
 
 
 func _on_cancel_button_pressed() -> void:
@@ -63,4 +80,6 @@ func _apply_payload(payload: Dictionary, fallback_title: String, fallback_varian
 	header.title_key = "";
 	header.description_key = "";
 	header.title_label.text = String(payload.get("title", fallback_title));
-	message_label.text = String(payload.get("message", ""));
+	_message = String(payload.get("message", ""));
+	_deadline_ms = int(payload.get("deadline_ms", 0));
+	message_label.text = _message.format({"seconds": ceili(maxi(0, _deadline_ms - Time.get_ticks_msec()) / 1000.0)}) if _deadline_ms > 0 else _message;
