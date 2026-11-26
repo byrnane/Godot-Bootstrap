@@ -56,7 +56,7 @@ func save_settings() -> bool:
 	return result == OK;
 
 
-func apply_settings() -> Dictionary:
+func apply_settings(keep_window: bool = false) -> Dictionary:
 	AppContext.ensure_defaults();
 	_sanitize_settings(AppContext.settings);
 	var report: Dictionary = {
@@ -72,7 +72,7 @@ func apply_settings() -> Dictionary:
 		),
 		"video": _apply_domain_with_recovery(
 			"video",
-			_apply_video_settings.bind(_display_preview if _display_preview != null else AppContext.settings),
+			_apply_video_settings.bind(_display_preview if _display_preview != null else AppContext.settings, false, keep_window),
 			_recover_video_settings.bind(AppContext.settings)
 		),
 		"input": _apply_domain_with_recovery(
@@ -565,7 +565,7 @@ func copy_display(from: UserSettings, to: UserSettings) -> void:
 	to.window_resolution = from.window_resolution;
 
 
-func _apply_video_settings(settings: UserSettings, force_size: bool = false) -> bool:
+func _apply_video_settings(settings: UserSettings, force_size: bool = false, keep_window: bool = false) -> bool:
 	if OS.has_feature("web"):
 		# Browser fullscreen must be requested directly from a user input handler.
 		return true;
@@ -578,6 +578,8 @@ func _apply_video_settings(settings: UserSettings, force_size: bool = false) -> 
 	if Engine.is_embedded_in_editor():
 		return true;
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync_enabled else DisplayServer.VSYNC_DISABLED);
+	if keep_window:
+		return true;
 	var fullscreen_mode: int = int(ProjectSettings.get_setting("display/window/size/mode", 3));
 	if fullscreen_mode not in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]:
 		fullscreen_mode = DisplayServer.WINDOW_MODE_FULLSCREEN;

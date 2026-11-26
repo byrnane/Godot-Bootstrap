@@ -4,6 +4,7 @@ const RESULT_PATH: String = "user://phase0_smoke_result.txt";
 const RESTART_MARKER: String = "user://display_preview_restart";
 const ACCEPTED_SIZE := Vector2i(960, 540);
 const TRIAL_SIZE := Vector2i(640, 360);
+const RESIZED_SIZE := Vector2i(900, 510);
 var failures: Array[String] = [];
 
 
@@ -51,16 +52,31 @@ func _run() -> void:
 	AppFlow.open_settings();
 	await get_tree().create_timer(0.4).timeout;
 	modal.settings_tabs.set_current_tab(1);
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED);
+	await get_tree().create_timer(0.4).timeout;
+	_check(DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED, "rollback fixture did not maximize the window");
+	modal.fullscreen_check_box.button_pressed = true;
+	modal._on_apply_button_pressed();
+	await get_tree().create_timer(0.4).timeout;
+	_check(DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN] and modal._display_pending, "fullscreen preview did not start");
+	feedback.cancel_button.pressed.emit();
+	await get_tree().create_timer(0.4).timeout;
+	_check(DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED and not modal._display_pending, "cancel did not restore maximized mode");
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED);
+	DisplayServer.window_set_size(RESIZED_SIZE);
+	await get_tree().create_timer(0.4).timeout;
+	var previous_position: Vector2i = DisplayServer.window_get_position();
+	_check(DisplayServer.window_get_size() == RESIZED_SIZE, "rollback fixture did not resize the accepted window");
 	_select_size(modal, TRIAL_SIZE);
 	modal._on_apply_button_pressed();
 	await get_tree().create_timer(0.4).timeout;
 	feedback.cancel_button.pressed.emit();
 	await get_tree().create_timer(0.4).timeout;
-	_check(DisplayServer.window_get_size() == ACCEPTED_SIZE and not modal._display_pending, "cancel did not restore mode");
+	_check(DisplayServer.window_get_size() == RESIZED_SIZE and DisplayServer.window_get_position() == previous_position and not modal._display_pending, "cancel did not restore actual pre-preview window");
 	_select_size(modal, TRIAL_SIZE);
 	modal._on_apply_button_pressed();
 	await get_tree().create_timer(15.5).timeout;
-	_check(DisplayServer.window_get_size() == ACCEPTED_SIZE and not modal._display_pending, "timeout did not restore mode");
+	_check(DisplayServer.window_get_size() == RESIZED_SIZE and DisplayServer.window_get_position() == previous_position and not modal._display_pending, "timeout did not restore actual pre-preview window");
 
 	modal.settings_tabs.set_current_tab(0);
 	await get_tree().process_frame;
