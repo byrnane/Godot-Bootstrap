@@ -23,6 +23,7 @@ script = ExtResource("script")
 
 [node name="Scroll" type="ScrollContainer" parent="."]
 layout_mode = 2
+follow_focus = true
 horizontal_scroll_mode = 0
 
 [node name="Margin" type="MarginContainer" parent="Scroll"]

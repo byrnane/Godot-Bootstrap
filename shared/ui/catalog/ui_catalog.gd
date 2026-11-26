@@ -1,10 +1,14 @@
 extends PanelContainer;
 
+const ActionSample = preload("res://shared/ui/catalog/action_sample.gd");
+
+var _action_sample: ActionSample;
+
+
 func _ready() -> void:
-	var action_sample := VBoxContainer.new();
-	action_sample.set_script(preload("res://shared/ui/catalog/action_sample.gd"));
-	$Scroll/Margin/Content.add_child(action_sample);
-	$Scroll/Margin/Content.move_child(action_sample, 1);
+	_action_sample = ActionSample.new();
+	$Scroll/Margin/Content.add_child(_action_sample);
+	$Scroll/Margin/Content.move_child(_action_sample, 1);
 	if preload("res://shared/ui/theme/ui_density.gd").apply(self):
 		for row: Node in $Scroll/Margin/Content.get_children():
 			if row is BoxContainer and not row.vertical:
@@ -18,4 +22,8 @@ func _ready() -> void:
 		UiFeedback.toast(tr("UI_RESULT_MESSAGE"), {"variant": "success"}));
 	%DialogButton.pressed.connect(func() -> void:
 		UiFeedback.confirm(tr("UI_RESULT_MESSAGE"), Callable(), Callable()));
+
+
+func focus_default_control() -> void:
+	_action_sample.focus_action();
 
