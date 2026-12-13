@@ -10,23 +10,58 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$candidates = @($GodotExecutable, $env:GODOT_BIN, "godot4", "godot", "C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe")
-$resolvedExecutable = $null
-foreach ($candidate in $candidates) {
-    if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
-    $command = Get-Command $candidate -ErrorAction SilentlyContinue
-    if ($null -ne $command) { $resolvedExecutable = $command.Source; break }
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $resolvedExecutable = $candidate; break }
+
+function Find-Godot([string]$Executable) {
+    # Never substitute a different installation for an explicitly selected engine.
+    $candidates = if ($Executable) { $Executable } elseif ($env:GODOT_BIN) { $env:GODOT_BIN } else {
+        'godot4', 'godot', 'C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe'
+    }
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $resolved = (Get-Item -LiteralPath $candidate).FullName
+        } elseif ($candidate -notmatch '[/\\]' -and $candidate -notmatch '[*?\[\]]') {
+            $resolved = (Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue).Source
+        } else { continue }
+        if (!$resolved) { continue }
+        if ([IO.Path]::GetExtension($resolved) -eq '.cmd') {
+            $wrapper = [IO.File]::ReadAllText($resolved)
+            if ($wrapper -notmatch '"([^"\r\n]+\.exe)"') { throw "Pass the Godot EXE with -GodotExecutable. Unsupported wrapper: $resolved" }
+            $resolved = $Matches[1]
+        }
+        if (Test-Path -LiteralPath $resolved -PathType Leaf) { return (Get-Item -LiteralPath $resolved).FullName }
+    }
+    throw "Godot not found ($($candidates -join ', ')). Set -GodotExecutable or GODOT_BIN."
 }
-if (-not $resolvedExecutable) { throw "Godot not found. Pass -GodotExecutable or set GODOT_BIN." }
+
+function Get-GodotVersion([string]$Executable) {
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $Executable
+    $info.Arguments = '--version'
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::new()
+    $process.StartInfo = $info
+    try {
+        $null = $process.Start()
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(10000)) { $process.Kill(); $process.WaitForExit(); throw 'Godot --version timed out after 10 seconds.' }
+        $version = $stdout.GetAwaiter().GetResult().Trim()
+        $errors = $stderr.GetAwaiter().GetResult()
+        if ($process.ExitCode -ne 0 -or $version -notmatch '^4\.7\.2\.stable(?:\.|$)' -or $errors -match 'ERROR') {
+            throw "Expected Godot 4.7.2 stable, got $version ($Executable). Set -GodotExecutable or GODOT_BIN. $errors"
+        }
+    } finally { $process.Dispose() }
+    return $version
+}
+
+$resolvedExecutable = Find-Godot $GodotExecutable
+Write-Host "Godot $(Get-GodotVersion $resolvedExecutable) ($resolvedExecutable)"
 # Isolate the child before any autoload reads or writes user data.
 $runRoot = Join-Path $projectRoot (".local/smoke/" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
-if ([IO.Path]::GetExtension($resolvedExecutable) -eq ".cmd") {
-    $wrapper = Get-Content -LiteralPath $resolvedExecutable -Raw
-    if ($wrapper -match '"([^"\r\n]+\.exe)"') { $resolvedExecutable = $Matches[1] }
-    else { throw "Pass the Godot EXE with -GodotExecutable; unsupported wrapper: $resolvedExecutable" }
-}
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
 $startInfo.FileName = $resolvedExecutable
 $startInfo.WorkingDirectory = $projectRoot
