@@ -84,6 +84,6 @@ If you touch `AppFlow`, `SceneRouter`, `UiShell`, `TransitionManager`, or persis
 
 1. Run only the affected smoke suites from `TESTING.md`.
 2. Use the relevant manual checklist section only when the changed behavior needs native or visual acceptance.
-3. Document behavior changes in `CHANGELOG.md`.
+3. Keep the affected contract up to date. Summarize changes that matter to games using the template in [the changelog](../CHANGELOG.md). Group related fixes in a single entry.
 
 Use `-Suite all` for changes whose cross-system risk cannot be covered by selected suites. Reuse current results for unchanged behavior. Checks currently run locally; GitHub Actions are not used.
