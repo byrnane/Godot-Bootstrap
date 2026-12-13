@@ -33,7 +33,7 @@ The common `main` base provides project infrastructure without genre mechanics; 
 
 Choose `3d`, `2d`, or `2d-pixelart` and clone that branch into a separate game repository first. See the [branch selection guide](docs/START_HERE.md).
 
-1. Install pinned addons: `pwsh -File scripts/install_addons.ps1`, then open the project in Godot (`4.7.2`).
+1. Install pinned addons: `pwsh -File scripts/install_addons.ps1`, then open the project in Godot (`4.8`).
 2. Run `res://main/main.tscn`.
 3. Replace demo scenes in `features/` with your own scenes.
 4. Extend `SessionContext`, `SaveData`, and `UserSettings` for your game.
@@ -82,7 +82,7 @@ Choose `3d`, `2d`, or `2d-pixelart` and clone that branch into a separate game r
 
 Сначала выберите `3d`, `2d` или `2d-pixelart` и клонируйте выбранную ветку в отдельный репозиторий игры. Команды — в [инструкции начала работы](docs/START_HERE.md).
 
-1. Установите аддоны: `pwsh -File scripts/install_addons.ps1`, затем откройте проект в Godot (`4.7.2`).
+1. Установите аддоны: `pwsh -File scripts/install_addons.ps1`, затем откройте проект в Godot (`4.8`).
 2. Запустите `res://main/main.tscn`.
 3. Замените demo-сцены в `features/` на свои.
 4. Расширьте `SessionContext`, `SaveData` и `UserSettings` под свою игру.
