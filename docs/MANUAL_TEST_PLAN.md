@@ -19,7 +19,7 @@ It focuses on:
 
 ## Test Environment
 
-- Godot `4.7.2`
+- Godot `4.8`
 - Fresh run with existing user data
 - Fresh run in a separate disposable profile; preserve real `user://settings.cfg`, saves and `input_bindings.save`.
 - Existing-data scenarios use a copied test profile, not deletion of the owner's data.
