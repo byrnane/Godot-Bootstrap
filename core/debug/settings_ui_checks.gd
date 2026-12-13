@@ -11,6 +11,10 @@ static func run(host: Node) -> Array[String]:
 	await tree.create_timer(0.3).timeout;
 	var settings: Node = shell.get_node("ModalLayer/SettingsModal");
 	var stack: Node = shell.get_node("ToastLayer/ToastMargin/ToastStack");
+	# The flow suite may leave a timed notification over the video controls.
+	var deadline: int = Time.get_ticks_msec() + 5000;
+	while stack.get_child_count() > 0 and Time.get_ticks_msec() < deadline:
+		await tree.process_frame;
 	_check(stack.get_child_count() == 0, "pointer check requires an empty toast area", failures);
 	settings.settings_tabs.set_current_tab(0);
 	await _settle(host);
