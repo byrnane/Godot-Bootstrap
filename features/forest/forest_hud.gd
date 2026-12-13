@@ -42,6 +42,9 @@ func _ready() -> void:
 	var pause_button: Button = ForestArt.button("UI_GAMEPLAY_PAUSE", func() -> void: pause_requested.emit())
 	pause_button.focus_mode = Control.FOCUS_NONE
 	row.add_child(pause_button)
+	pause_button.name = "PauseButton"
+	pause_button.owner = self
+	pause_button.unique_name_in_owner = true
 	_objective = ForestArt.label("", &"UiBody")
 	column.add_child(_objective)
 	var bottom: MarginContainer = ForestArt.margin(24)
