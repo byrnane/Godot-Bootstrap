@@ -50,8 +50,8 @@ function Get-GodotVersion([string]$Executable) {
         if (-not $process.WaitForExit(10000)) { $process.Kill(); $process.WaitForExit(); throw 'Godot --version timed out after 10 seconds.' }
         $version = $stdout.GetAwaiter().GetResult().Trim()
         $errors = $stderr.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0 -or $version -notmatch '^4\.7\.2\.stable(?:\.|$)' -or $errors -match 'ERROR') {
-            throw "Expected Godot 4.7.2 stable, got $version ($Executable). Set -GodotExecutable or GODOT_BIN. $errors"
+        if ($process.ExitCode -ne 0 -or $version -notmatch '^4\.8\.stable(?:\.|$)' -or $errors -match 'ERROR') {
+            throw "Expected Godot 4.8 stable, got $version ($Executable). Set -GodotExecutable or GODOT_BIN. $errors"
         }
     } finally { $process.Dispose() }
     return $version
